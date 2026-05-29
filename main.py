@@ -20,7 +20,7 @@ from google.genai import types
 # --- 1. AYARLAR VE GLOBAL DEĞİŞKENLER ---
 UPDATE_HOUR = 2  
 ADMIN_IDS = [7094870780, 8639720888]  
-ALLOWED_GROUPS = [-1003840704298] 
+ALLOWED_GROUPS = [-1003938704852, -1003297262036] 
 
 # --- WEB SUNUCUSU ---
 flask_app = Flask(__name__)
@@ -62,7 +62,6 @@ TAROT_CARDS = [
 ]
 
 # --- CANLI MESAJ HAFIZASI ---
-# /kim komutunun analizi için mesaj limiti 100'e çıkarıldı.
 RECENT_MESSAGES = {group_id: deque(maxlen=100) for group_id in ALLOWED_GROUPS}
 MESSAGE_LOOKUP = {} 
 
@@ -155,12 +154,19 @@ async def background_scheduler():
 
 # --- 4. KOMUT MOTORLARI ---
 
-# /ecele KOMUTU (Gereksinimler uygulandı)
+# /ecele KOMUTU (Reply desteği eklendi, promptlar/ayarlar korunarak)
 async def ecele_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if not await check_access(update): return
     metin = update.message.text
     temiz_args = re.sub(r'(?i)^/ecele(?:@[a-zA-Z0-9_]+)?\s*', '', metin).strip()
-    user_name = update.effective_user.first_name
+    
+    # Eğer komutun yanında yazı yoksa ama bir mesaja reply atılmışsa, reply atılan mesajı hedef al
+    if not temiz_args and update.message.reply_to_message:
+        target_msg = update.message.reply_to_message
+        temiz_args = target_msg.text or target_msg.caption or ""
+        user_name = target_msg.from_user.first_name if target_msg.from_user else "Bilinmeyen"
+    else:
+        user_name = update.effective_user.first_name
 
     if not temiz_args:
         await update.message.reply_text("Bana bir şey yazmadan komut atmışsın. Cidden ne yapmaya çalışıyorsun?")
@@ -170,7 +176,7 @@ async def ecele_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     
     prompt = (f"Senin adın Ece. Karşındaki kullanıcının adı: '{user_name}'. "
               f"Eğer karşındaki kişi 'Zenithar' ise (veya Zenithar olduğunu anlarsan) ona sürekli manipülatif biri olduğu için trip at, sitem et ama ara sıra ona karşı şehvetli, arzulu ve cilveli bir dille yaklaş. "
-              f"Eğer karşındaki kişi Zenithar DEĞİLSE, ona çok gıcık, muzip ve sert bir şekilde laf sok. İsmiyle dalga geçmeyi bırak, BİZZAT yazdığı mesajın içeriğine odaklanarak onu mesaj içeriği üzerinden aşağıla ve sertçe lafı oturt. "
+              f"Eğer karşındaki kişi Zenithar DEĞİLSE, ona çok gıcık, muzip og sert bir şekilde laf sok. İsmiyle dalga geçmeyi bırak, BİZZAT yazdığı mesajın içeriğine odaklanarak onu mesaj içeriği üzerinden aşağıla ve sertçe lafı oturt. "
               f"Kullanıcının yazdığı mesaj: '{temiz_args}'\n"
               f"Cevabın Türkçe olsun, çok uzun olmasın (maks 100 kelime), ve ASLA yıldız (*) karakteri kullanma.")
 
@@ -190,7 +196,7 @@ async def ecele_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     except Exception as e:
         await status_msg.edit_text(f"Ece şu an sinirden klavyeyi kırıyor, cevap veremiyor. (Hata: {e})")
 
-# /kim KOMUTU (Gereksinimler uygulandı)
+# /kim KOMUTU
 async def kim_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if not await check_access(update): return
     chat_id = update.effective_chat.id
@@ -201,7 +207,6 @@ async def kim_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
         
     status_msg = await update.message.reply_text("🕵️‍♀️ Son mesajlar okunuyor, gruptaki manipülatörler ifşa ediliyor...")
     
-    # Son 100 mesajı birleştir
     messages_list = []
     for msg in RECENT_MESSAGES[chat_id]:
         messages_list.append(f"{msg['user']}: {msg['text']}")
